@@ -74,4 +74,5 @@ Checked on real hardware with a JBD battery, a Mopeka Pro Check and a GY-521 lev
 Only JBD is built in. JK and Daly support was taken out to free flash; how to add one back
 is in [docs/setup.md](docs/setup.md#4-which-bms-this-works-with).
 
-See [NOTICE.md](NOTICE.md) for third-party licenses.
+MIT licensed ([LICENSE](LICENSE)), including the case files. Third-party parts are listed in
+[NOTICE.md](NOTICE.md).
