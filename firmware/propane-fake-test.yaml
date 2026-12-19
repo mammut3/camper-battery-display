@@ -1,0 +1,57 @@
+# TEST BUILD: the normal display plus a made-up propane sensor, for checking propane on
+# the board without one. It pushes fake radio packets into ESPHome's Bluetooth scanner,
+# so they take the same path as real ones: scanner, Mopeka decoder, formula, screens.
+# Nothing about the fake sensor is saved. Flash battery-display.yaml again when done.
+#
+#   esphome run propane-fake-test.yaml
+#
+# Repeats every 100 s: 0 s 62 %, 20 s 18 % (amber), 40 s 7 % (red), 60 s poor echo, 80 s switched off.
+packages:
+  base: !include battery-display.yaml
+
+substitutions:
+  name: propane-fake-test
+
+esphome:
+  includes:
+    - include/mopeka_fake.h
+
+globals:
+  - id: real_adverts
+    type: int
+    initial_value: "0"
+
+# Counts real broadcasts too: a real sensor is only heard if the radio keeps listening
+# while the battery is connected.
+esp32_ble_tracker:
+  id: ble_scanner
+  on_ble_advertise:
+    then:
+      - lambda: if (x.address_uint64() != 0xC8478CFACE01ull) id(real_adverts)++;
+
+interval:
+  - interval: 2s
+    startup_delay: 5s
+    then:
+      - lambda: |-
+          static const uint8_t MAC[6] = {0xC8, 0x47, 0x8C, 0xFA, 0xCE, 0x01};
+          auto &a = bmsd::app();
+          int phase = (millis() / 1000 % 100) / 20;
+          float pct[] = {62, 18, 7, 30, 5};
+          a.test_propane(0xC8478CFACE01ull, phase != 4);
+          // Opens and closes the Propane tab all the time, to show up any memory leak.
+          a.test_open(phase != 4 && millis() / 4000 % 2 ? bmsd::Page::Propane : bmsd::Page::Main);
+          esp32_ble::BLEScanResult r{};
+          memcpy(r.bda, MAC, 6);
+          r.rssi = -66;
+          r.search_evt = ESP_GAP_SEARCH_INQ_RES_EVT;
+          bmsd::fake_mopeka_adv(r.ble_adv, bmsd::propane_height(pct[phase], a.tank), 14, 2.9f, phase == 3 ? 1 : 3);
+          r.adv_data_len = bmsd::kFakeAdvLen;
+          id(ble_scanner).gap_scan_event_handler(r);
+  - interval: 10s
+    startup_delay: 10s
+    then:
+      - lambda: |-
+          bmsd::app().log_propane();
+          ESP_LOGI("fake", "memory free %u (lowest %u)", (unsigned) esp_get_free_heap_size(), (unsigned) esp_get_minimum_free_heap_size());
+          ESP_LOGI("fake", "%d real broadcasts heard", id(real_adverts));

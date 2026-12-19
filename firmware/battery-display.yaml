@@ -1,0 +1,340 @@
+# Camper battery display
+# Freenove ESP32 Display 4.0" (ST7796 320x480, XPT2046 touch), mounted landscape,
+# reading a JBD BMS over Bluetooth with syssi's decoder. Offline: no WiFi, no Home
+# Assistant; new firmware goes in over USB. Strictly read-only: nothing here can switch the BMS.
+#
+# The battery is picked on the screen (Settings > Battery) and saved in flash.
+# You don't need to put a MAC address here. bms_mac below is only an optional
+# default for a fresh board; leave it as 00:00:00:00:00:00 to use the picker.
+
+substitutions:
+  name: battery-display
+  # Optional default BMS address, e.g. "C8:47:80:12:34:56". 00:00:00:00:00:00 = none.
+  bms_mac: "00:00:00:00:00:00"
+  bms_type: JBD   # its brand: only JBD is built in now (JK and Daly were removed to save flash)
+
+  # Propane tank: a 20 lb cylinder mounted lying down.
+  tank_diameter_mm: "201"   # INSIDE diameter: 7.9", the same as the Mopeka app's setting
+  tank_empty_mm: "0"        # sensor height that should read 0 %
+  tank_full_mm: "201"       # sensor height that reads 100 %: the top of the tank, like the app's "Max fill 100 %"
+
+  # Level sensor (MPU6050) as it sits in the case, in the sensor's own axes. It's taped to
+  # the back of the display board, chip toward the wall, its X arrow pointing to the
+  # screen's right; its Y arrow then points down. Set level takes care of it not being
+  # straight; these only have to be roughly right.
+  level_right_axis: "1, 0, 0"   # the screen's right
+  level_up_axis: "0, -1, 0"     # up, before Set level
+  # The truck, for "raise 2 in": a 3/4-ton crew-cab pickup with the short bed (published figures).
+  # Measure yours: tyre centre to tyre centre across the back, and front axle to rear axle.
+  truck_track_in: "68.3"        # rear track, tyre centre to tyre centre
+  truck_wheelbase_in: "158.9"   # wheelbase
+
+# The BMS, and the propane sensor. JK and Daly used to sit beside JBD here; they were
+# taken out to save flash (docs/setup.md says how to add one back).
+packages:
+  jbd: !include bms/jbd.yaml
+  propane: !include propane.yaml
+
+esphome:
+  name: ${name}
+  friendly_name: Battery display
+  min_version: "2026.1.0"
+  includes:
+    - include/bms_logic.h
+    - include/bms_ui.h
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          auto &a = bmsd::app();
+          a.hooks.backlight = [](float v) {
+            if (v <= 0.001f) { id(backlight).turn_off().perform(); return; }
+            auto call = id(backlight).turn_on();
+            call.set_brightness(v);
+            call.set_transition_length(300);
+            call.perform();
+          };
+          // The JBD Bluetooth client; on only while a JBD battery is chosen.
+          a.hooks.connect = [](uint64_t mac, bmsd::Bms kind) {
+            const std::pair<bmsd::Bms, ble_client::BLEClient *> clients[] = {
+                {bmsd::Bms::JBD, id(client_jbd)}};
+            for (auto &c : clients) if (mac == 0 || c.first != kind) c.second->set_enabled(false);
+            for (auto &c : clients) {
+              if (mac == 0 || c.first != kind) continue;
+              if (c.second->get_address() != mac) {
+                c.second->disconnect();
+                c.second->set_address(mac);
+              }
+              c.second->set_enabled(true);
+            }
+          };
+          // The propane sensor only broadcasts: "listening" is the decoder knowing its address.
+          a.hooks.propane = [](uint64_t mac) { id(propane).set_address(mac); };
+          a.level_right = {${level_right_axis}};
+          a.level_up = {${level_up_axis}};
+          a.truck_track_in = ${truck_track_in};
+          a.truck_wheelbase_in = ${truck_wheelbase_in};
+          a.tank.diameter_mm = ${tank_diameter_mm};
+          a.tank.empty_mm = ${tank_empty_mm};
+          a.tank.full_mm = ${tank_full_mm};
+          bmsd::Fonts f;
+          f.b112 = id(f_b112)->get_lv_font();
+          f.b84 = id(f_b84)->get_lv_font();
+          f.b48 = id(f_b48)->get_lv_font();
+          f.b34 = id(f_b34)->get_lv_font();
+          f.b28 = id(f_b28)->get_lv_font();
+          f.b20 = id(f_b20)->get_lv_font();
+          f.m16 = id(f_m16)->get_lv_font();
+          f.sb12 = id(f_sb12)->get_lv_font();
+          f.sb13 = id(f_sb13)->get_lv_font();
+          f.sb17 = id(f_sb17)->get_lv_font();
+          f.icon16 = &lv_font_montserrat_16;
+          f.icon28 = &lv_font_montserrat_28;
+          a.setup(f, "${bms_mac}", "${bms_type}");
+
+esp32:
+  board: esp32dev
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    advanced:
+      minimum_chip_revision: "3.1"   # this board's ESP32 is v3.1; skips the fixes for older chips (smaller)
+      flash_chip: generic            # frees instruction RAM
+
+logger:
+  level: INFO
+  logs:
+    esp32_ble_tracker: WARN
+    esp32_ble_client: WARN
+    jbd_bms_ble: ERROR   # it would log "Not connected" all day with no battery chosen
+    mopeka_pro_check: ERROR   # a poor echo is normal now and then; the Propane tab shows it
+
+# ---------------------------------------------------------------- level sensor
+# MPU6050 on the board's I2C port (GND, IO25 SCL, IO32 SDA, 3.3V). Without one plugged in
+# the Level tab just stays hidden.
+i2c:
+  sda: GPIO32
+  scl: GPIO25
+  frequency: 400kHz
+
+# A copy of ESPHome's mpu6050 driver that also takes ID 0x74 (the GY-521 boards sold now
+# carry a 6500-family clone; same registers for what we read).
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [mpu6050]
+
+sensor:
+  - platform: mpu6050
+    address: 0x68
+    update_interval: 100ms
+    accel_x:
+      id: acc_x
+      internal: true
+    accel_y:
+      id: acc_y
+      internal: true
+    accel_z:
+      id: acc_z
+      internal: true
+      on_value:   # z comes last of the three
+        - lambda: bmsd::app().put_accel(id(acc_x).state, id(acc_y).state, x);
+
+# ---------------------------------------------------------------- display and touch
+# Pins from Freenove's own TFT_eSPI setup for this board (FNK0103S/FNK0114S 4.0").
+spi:
+  id: lcd_spi
+  clk_pin: GPIO14
+  mosi_pin: GPIO13
+  miso_pin: GPIO12
+
+display:
+  - platform: mipi_spi
+    id: lcd
+    model: ST7796
+    spi_id: lcd_spi
+    cs_pin: GPIO15
+    dc_pin: GPIO2
+    data_rate: 40MHz
+    color_order: bgr        # bench check: if teal shows as orange, change to rgb
+    invert_colors: false    # bench check: if black shows as white, change to true
+    # Landscape, the same panel setup Freenove's landscape examples use (MADCTL MV).
+    # Bench check: if the picture is upside down, set mirror_x and mirror_y to true
+    # here and flip both mirror settings under touchscreen.
+    dimensions:
+      width: 480
+      height: 320
+    transform:
+      swap_xy: true
+      mirror_x: false
+      mirror_y: false
+    buffer_size: 12.5%
+    auto_clear_enabled: false
+    update_interval: never
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO27
+    frequency: 5000Hz
+
+light:
+  - platform: monochromatic
+    id: backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+touchscreen:
+  - platform: xpt2046
+    id: touch
+    display: lcd
+    spi_id: lcd_spi
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    threshold: 400
+    # From Freenove's calibration for this panel in landscape (raw x 303-3761,
+    # raw y 350-3654, swapped and both mirrored). Bench check: tap the corners.
+    transform:
+      swap_xy: true
+      mirror_x: true
+      mirror_y: true
+    calibration:
+      x_min: 350
+      x_max: 3654
+      y_min: 303
+      y_max: 3761
+
+# ---------------------------------------------------------------- fonts
+# Inter (SIL Open Font License 1.1), cut down to the characters each size needs.
+font:
+  - file: fonts/InterDisplay-Bold.otf
+    id: f_b112
+    size: 112
+    bpp: 4
+    glyphs: ["0123456789-"]
+  - file: fonts/InterDisplay-Bold.otf
+    id: f_b84
+    size: 84
+    bpp: 4
+    glyphs: ["0123456789%+-.:CFVm °−"]
+  - file: fonts/InterDisplay-Bold.otf
+    id: f_b48
+    size: 48
+    bpp: 4
+    glyphs: ["0123456789%+-.:Ful°− '\""]   # ' and " for feet and inches on the Level tab
+  - file: fonts/InterDisplay-Bold.otf
+    id: f_b34
+    size: 34
+    bpp: 4
+    glyphs: &ascii [" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "°·±–−’…"]
+  - file: fonts/InterDisplay-Bold.otf
+    id: f_b28
+    size: 28
+    bpp: 4
+    glyphs: *ascii
+  - file: fonts/InterDisplay-Bold.otf
+    id: f_b20
+    size: 20
+    bpp: 4
+    glyphs: *ascii
+  - file: fonts/Inter-Medium.otf
+    id: f_m16
+    size: 16
+    bpp: 4
+    glyphs: *ascii
+  - file: fonts/Inter-SemiBold.otf
+    id: f_sb12
+    size: 12
+    bpp: 4
+    glyphs: *ascii
+  - file: fonts/Inter-SemiBold.otf
+    id: f_sb13
+    size: 13
+    bpp: 4
+    glyphs: *ascii
+  - file: fonts/Inter-SemiBold.otf
+    id: f_sb17
+    size: 17
+    bpp: 4
+    glyphs: *ascii
+
+# ---------------------------------------------------------------- screens
+# The screens are built in C++ (include/bms_ui.h). The page below is empty apart
+# from hidden helpers that make ESPHome compile in the LVGL parts the screens use.
+lvgl:
+  displays: [lcd]
+  touchscreens: [touch]
+  buffer_size: 8%
+  default_font: montserrat_16
+  bg_color: 0x000000
+  pages:
+    - id: main_page
+      bg_color: 0x000000
+      widgets:
+        - obj:
+            hidden: true
+            layout:
+              type: flex
+              flex_flow: row
+            widgets:
+              - label:
+                  text: " "
+                  text_font: montserrat_28
+              # Using an ESPHome font here turns on ESPHome's LVGL font bridge
+              # (get_lv_font) for all the Inter fonts the UI uses.
+              - label:
+                  text: " "
+                  text_font: f_m16
+              - line:
+                  points: [[0, 0], [1, 1]]
+
+interval:
+  - interval: 80ms
+    then:
+      - lambda: bmsd::app().loop();
+  - interval: 60s
+    then:
+      - lambda: bmsd::app().log_status(esp_get_free_heap_size(), esp_get_minimum_free_heap_size());
+
+# ---------------------------------------------------------------- Bluetooth and BMS
+esp32_ble:
+  max_connections: 1   # only the battery is connected to; the propane sensor is just listened to
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+    continuous: true
+  on_ble_advertise:
+    then:
+      - lambda: |-
+          // Log every BMS we list. For everything heard, set the logger level to DEBUG.
+          const auto &uuids = x.get_service_uuids();
+          const auto &mds = x.get_manufacturer_datas();
+          auto has = [&](uint16_t u) { return std::find(uuids.begin(), uuids.end(), esp32_ble::ESPBTUUID::from_uint16(u)) != uuids.end(); };
+          if (mds.size() == 1 && bmsd::is_mopeka(has(bmsd::kMopekaService), mds[0].uuid == esp32_ble::ESPBTUUID::from_uint16(bmsd::kMopekaCompany),
+                                                 mds[0].data.data(), mds[0].data.size())) {
+            bmsd::app().heard_propane(x.address_uint64(), x.get_rssi());
+            return;
+          }
+          const std::string nm = x.get_name();
+          bmsd::Advert ad;
+          ad.name = nm.c_str();
+          ad.jbd_service = has(bmsd::kJbdService);
+          ad.jk_service = has(bmsd::kJkService);
+          ad.jk_company = std::any_of(mds.begin(), mds.end(), [](const auto &md) {
+            return md.uuid == esp32_ble::ESPBTUUID::from_uint16(bmsd::kJkCompany);
+          });
+          bmsd::Bms kind = bmsd::identify_bms(ad);
+          if (kind != bmsd::Bms::JBD) kind = bmsd::Bms::Unknown;  // only JBD is built in
+          std::string ids;
+          char buf[esp32_ble::UUID_STR_LEN], addr[18];
+          for (auto &u : uuids) { ids += u.to_str(buf); ids += " "; }
+          for (auto &md : mds) { ids += "mfr:"; ids += md.uuid.to_str(buf); ids += " "; }
+          if (kind == bmsd::Bms::Unknown) {
+            ESP_LOGD("scan", "%s '%s' rssi %d %s", x.address_str_to(addr), nm.c_str(), x.get_rssi(), ids.c_str());
+            return;
+          }
+          ESP_LOGI("scan", "%s '%s' rssi %d %s-> %s", x.address_str_to(addr), nm.c_str(), x.get_rssi(), ids.c_str(), bmsd::bms_name(kind));
+          bmsd::app().heard(x.address_uint64(), nm, x.get_rssi(), kind);

@@ -1,0 +1,91 @@
+# JBD BMS: checked on the real battery (DP04S007L4S200A).
+# Every reading goes through App::put..., which ignores it unless this brand is connected.
+external_components:
+  - source: github://syssi/esphome-jbd-bms@0c4cfbd114f8e96fb824b52e43d2c48b766855ec
+    components: [jbd_bms_ble]
+    refresh: 0s
+
+ble_client:
+  - id: client_jbd
+    mac_address: 00:00:00:00:00:00   # set at runtime to the saved battery
+    auto_connect: true
+
+jbd_bms_ble:
+  - id: jbd0
+    ble_client_id: client_jbd
+    update_interval: 2s
+
+sensor:
+  - platform: jbd_bms_ble
+    jbd_bms_ble_id: jbd0
+    total_voltage:
+      id: jbd_voltage
+      on_value: [lambda: 'bmsd::app().put_voltage(bmsd::Bms::JBD, x);']
+    current:
+      id: jbd_current
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::current, x);']
+    power:
+      id: jbd_power
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::power, x);']
+    state_of_charge:
+      id: jbd_soc
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::soc, x);']
+    capacity_remaining:
+      id: jbd_remaining_ah
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::remaining_ah, x);']
+    nominal_capacity:
+      id: jbd_capacity_ah
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::capacity_ah, x);']
+    charging_cycles:
+      id: jbd_cycles
+      on_value: [lambda: 'bmsd::app().put_cycles(bmsd::Bms::JBD, x);']
+    temperature_1:
+      id: jbd_temp1_c
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::temp1_c, x);']
+    temperature_2:
+      id: jbd_temp2_c
+      on_value: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::temp2_c, x);']
+    cell_voltage_1:
+      id: jbd_c1
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 0, x);']
+    cell_voltage_2:
+      id: jbd_c2
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 1, x);']
+    cell_voltage_3:
+      id: jbd_c3
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 2, x);']
+    cell_voltage_4:
+      id: jbd_c4
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 3, x);']
+    cell_voltage_5:
+      id: jbd_c5
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 4, x);']
+    cell_voltage_6:
+      id: jbd_c6
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 5, x);']
+    cell_voltage_7:
+      id: jbd_c7
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 6, x);']
+    cell_voltage_8:
+      id: jbd_c8
+      on_value: [lambda: 'bmsd::app().put_cell(bmsd::Bms::JBD, 7, x);']
+
+binary_sensor:
+  - platform: jbd_bms_ble
+    jbd_bms_ble_id: jbd0
+    balancing:
+      id: jbd_balancing
+      on_state: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::balancing, x);']
+    charging:
+      id: jbd_charge_on
+      on_state: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::charge_on, x);']
+    discharging:
+      id: jbd_discharge_on
+      on_state: [lambda: 'bmsd::app().put(bmsd::Bms::JBD, &bmsd::Snapshot::discharge_on, x);']
+
+text_sensor:
+  - platform: jbd_bms_ble
+    jbd_bms_ble_id: jbd0
+    errors:
+      id: jbd_errors
+      on_value: [lambda: 'bmsd::app().put_errors(bmsd::Bms::JBD, x);']

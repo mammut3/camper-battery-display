@@ -1,0 +1,23 @@
+# Propane: one Mopeka Pro Check under a horizontal tank. Checked on a real tank.
+#
+# Only the raw height is used ("distance", in mm). ESPHome's own "level" is a straight
+# line from empty to full, which is wrong for a tank lying on its side; the percent comes
+# from propane_pct() in include/bms_logic.h. Tank sizes are in battery-display.yaml.
+# No address here: the sensor is picked on the screen (Settings > Propane).
+sensor:
+  - platform: mopeka_pro_check
+    id: propane
+    mac_address: 00:00:00:00:00:00   # set at runtime to the saved sensor; zero = not listening
+    tank_type: CUSTOM
+    distance:
+      id: propane_height
+      on_value: [lambda: 'bmsd::app().put_propane_height(x);']
+    signal_quality:
+      id: propane_quality
+      on_value: [lambda: 'bmsd::app().put_propane_quality(x);']
+    battery_level:
+      id: propane_battery
+      on_value: [lambda: 'bmsd::app().put_propane_battery(x);']
+    temperature:
+      id: propane_temp
+      on_value: [lambda: 'bmsd::app().put_propane_temp(x);']

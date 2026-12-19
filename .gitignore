@@ -1,0 +1,14 @@
+# ESPHome build output and local secrets
+firmware/.esphome/
+firmware/secrets.yaml
+secrets.yaml
+# Test builds
+tests/test_bms_logic
+tests/test_bms_logic.dSYM/
+tests/sim/build/
+tests/sim/shots/*.ppm
+__pycache__/
+*.pyc
+tests/mopeka/test_mopeka
+tests/mopeka/test_mopeka.dSYM/
+.DS_Store
