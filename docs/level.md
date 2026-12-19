@@ -16,7 +16,7 @@ which pin, and how it's taped to the board. In short:
 
 - A GY-521 (MPU6050) on the board's I2C socket: GND, IO25 (SCL), IO32 (SDA), 3.3V.
   **Join the wires by name**, not by position.
-- Taped to the back of the display board, chip toward the wall, X arrow to the screen's right.
+- Taped to the back of the display board, chip toward the wall, X arrow pointing up.
 
 ## Setting it up
 
@@ -70,5 +70,7 @@ Change `truck_track_in` and `truck_wheelbase_in` at the top of
   [hardware.md](hardware.md#check-it-works).
 - **"Raise driver side" when the driver side is high:** check **Screen faces** first. If
   that's right, the module is turned: flip the sign in `level_right_axis`.
-- **Front and back swapped:** same again, with `level_up_axis`.
+- **Side to side and front to back swapped** (tipping it left and right moves Front to back):
+  the module is turned 90° from what the YAML says. Swap the two settings to the other pair
+  given in the YAML comment, flash, and run Set level again.
 - **"Not set yet: Settings > Set level":** Set level hasn't been done on this board.

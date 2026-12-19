@@ -19,11 +19,12 @@ substitutions:
   tank_full_mm: "201"       # sensor height that reads 100 %: the top of the tank, like the app's "Max fill 100 %"
 
   # Level sensor (MPU6050) as it sits in the case, in the sensor's own axes. It's taped to
-  # the back of the display board, chip toward the wall, its X arrow pointing to the
-  # screen's right; its Y arrow then points down. Set level takes care of it not being
-  # straight; these only have to be roughly right.
-  level_right_axis: "1, 0, 0"   # the screen's right
-  level_up_axis: "0, -1, 0"     # up, before Set level
+  # the back of the display board, chip toward the wall, its X arrow pointing UP; its Y arrow
+  # then points to the screen's right. Set level takes care of it not being straight; these
+  # only have to be roughly right. Taped with X to the screen's right instead: "1, 0, 0" and
+  # "0, -1, 0". If raising the driver side says "Raise driver side", flip the right axis's sign.
+  level_right_axis: "0, 1, 0"   # the screen's right
+  level_up_axis: "1, 0, 0"      # up, before Set level
   # The truck, for "raise 2 in": a 3/4-ton crew-cab pickup with the short bed (published figures).
   # Measure yours: tyre centre to tyre centre across the back, and front axle to rear axle.
   truck_track_in: "68.3"        # rear track, tyre centre to tyre centre

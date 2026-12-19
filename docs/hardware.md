@@ -81,8 +81,10 @@ pins), and plug it into the board.
 
 - Tape the module flat to the **back of the display board** with thin, firm double-sided
   tape, clear of the USB plug.
-- **Chip side toward the wall**, with the **X** arrow printed on the module pointing to the
-  screen's right as you look at the screen (its Y arrow then points down).
+- **Chip side toward the wall**, with the **X** arrow printed on the module pointing **up**
+  as you look at the screen (its Y arrow then points to the screen's right). That's what the
+  firmware expects. Turned the other way (X to the screen's right), set `level_right_axis`
+  to `"1, 0, 0"` and `level_up_axis` to `"0, -1, 0"` in the YAML.
 - With the module on, the whole board measured **13 mm** thick, glass to the top of the
   sensor. The case leaves 3 mm behind that.
 - The I2C plug goes into the socket from the side and sticks out 2 mm past the board's
